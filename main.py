@@ -6,7 +6,7 @@ from fastapi import HTTPException,status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHHTPEXCEPTION
-from schemas import PostCreate,PostResponse,UserResponse,UserCreate
+from schemas import PostCreate,PostResponse,UserResponse,UserCreate,PostUpdate,Userupdate
 from typing import Annotated
 from fastapi import Depends
 from sqlalchemy import select
@@ -52,6 +52,8 @@ def post_page(request:Request,post_id:int,db:Annotated[Session,Depends(get_db)])
                 {"post":post,"title":title}
             )
     raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail="Post was Not Found")
+
+
 
 
 @app.get("/users/{user_id}/posts",include_in_schema=False,name="user_posts")
@@ -140,6 +142,73 @@ def get_user_posts(user_id:int,db:Annotated[Session,Depends(get_db)]):
     Posts=result.scalars().all()
     return Posts
 
+@app.patch("/api/users/{user_id}", response_model=UserResponse)
+def Update_user(
+    user_id: int,
+    user_update: Userupdate,
+    db: Annotated[Session, Depends(get_db)]
+):
+    result = db.execute(
+        select(models.User).where(models.User.id == user_id)
+    )
+
+    user = result.scalars().first()
+
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User Not Found"
+        )
+
+    # Check username availability
+    if user_update.username is not None and user_update.username != user.username:
+        result = db.execute(
+            select(models.User).where(
+                models.User.username == user_update.username
+            )
+        )
+
+        existing_user = result.scalars().first()
+
+        if existing_user:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Username Already Exists"
+            )
+
+    # Check email availability
+    if user_update.email is not None and user_update.email != user.email:
+        result = db.execute(
+            select(models.User).where(
+                models.User.email == user_update.email
+            )
+        )
+
+        existing_email = result.scalars().first()
+
+        if existing_email:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Email Already Registered"
+            )
+
+    # Update provided fields
+    if user_update.username is not None:
+        user.username = user_update.username
+
+    if user_update.email is not None:
+        user.email = user_update.email
+
+    if user_update.image_file is not None:
+        user.image_file = user_update.image_file
+
+    db.commit()
+    db.refresh(user)
+
+    return user
+
+            
+    
 
 
 
@@ -183,7 +252,66 @@ def get_posts(post_id:int,db:Annotated[Session,Depends(get_db)]):
         return post
     raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail="Post was Not Found")
 
+@app.put("/api/posts/{post_id}",response_model=PostResponse)
+def update_post_full(
+    post_id:int,
+    post_data:PostCreate,
+    db:Annotated[Session,Depends(get_db)]
+):
+    result=db.execute(select(models.Post).where(models.Post.id==post_id),)
+    post = result.scalars().first()
+    if not post:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail="Post was Not Found")
 
+    if post_data.user_id != post.user_id:
+        result=db.execute(select(models.User).where(models.User.id==post_data.user_id))
+        user=result.scalars().first()
+        if not user:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="USER NOT FOUND"
+            )
+    post.title=post_data.title    
+    post.content=post_data.content    
+    post.user_id=post_data.user_id    
+    db.commit()
+    db.refresh(post)
+    return post
+
+
+@app.patch("/api/posts/{post_id}",response_model=PostResponse)
+def update_post_partial(
+    post_id:int,
+    post_data:PostCreate,
+    db:Annotated[Session,Depends(get_db)]
+):
+    result=db.execute(select(models.Post).where(models.Post.id==post_id),)
+    post = result.scalars().first()
+    if not post:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail="Post was Not Found")
+
+    update_data=post_data.model_dump(exclude_unset=True)
+    for field,value in update_data.items():
+        setattr(post,field,value)
+
+    db.commit()
+    db.refresh(post)
+    return post    
+
+
+@app.delete("/api/posts/{post_id}",status_code=status.HTTP_204_NO_CONTENT)
+def get_posts(post_id:int,db:Annotated[Session,Depends(get_db)]):
+    result=db.execute(select(models.Post).where(models.Post.id==post_id),)
+    post = result.scalars().first()
+    if  not post:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail="Post was Not Found")
+
+    db.delete(post)
+    db.commit()
+
+       
+    
+    
 
 ## StarletteHTTPException Handler 
 @app.exception_handler(StarletteHHTPEXCEPTION)
