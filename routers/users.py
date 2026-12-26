@@ -7,7 +7,7 @@ from sqlalchemy.orm import selectinload
 
 import models
 from database import get_db
-from schemas import PostResponse, UserCreate, UserResponse, UserUpdate
+from schemas import PostResponse, UserCreate, UserResponse, Userupdate
 
 router = APIRouter()
 
@@ -77,7 +77,7 @@ async def get_user_posts(user_id: int, db: Annotated[AsyncSession, Depends(get_d
 @router.patch("/{user_id}", response_model=UserResponse)
 async def update_user(
     user_id: int,
-    user_update: UserUpdate,
+    user_update: Userupdate,
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
     result = await db.execute(select(models.User).where(models.User.id == user_id))
