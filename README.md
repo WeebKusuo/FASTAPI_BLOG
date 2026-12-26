@@ -1,5 +1,7 @@
 ## NERDHERD 
 
+Ahhh Learning FAstApi Noything serious
+
 It is a project that im bulding to learn Fastapi,sqlalchemy,orm,authentication etc
 
 
